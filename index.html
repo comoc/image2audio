@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Image Brightness to Audio</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      background: radial-gradient(circle at 20% 20%, #f2f7ff, #ffffff);
+      color: #1e293b;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    main {
+      width: min(960px, 100%);
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 16px 60px rgba(15, 23, 42, 0.08);
+      padding: 24px;
+      display: grid;
+      gap: 16px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      letter-spacing: 0.3px;
+    }
+    p {
+      margin: 0;
+      color: #475569;
+      line-height: 1.6;
+    }
+    button {
+      width: fit-content;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid #0ea5e9;
+      background: linear-gradient(120deg, #0ea5e9, #38bdf8);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    button:active {
+      transform: translateY(1px);
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.3);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .preview {
+      position: relative;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      background: #0f172a;
+      max-height: 540px;
+    }
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #0f172a;
+    }
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      display: grid;
+      place-items: center;
+    }
+    .overlay::after {
+      content: "";
+      width: 64px;
+      height: 64px;
+      border: 2px dashed rgba(14, 165, 233, 0.9);
+      border-radius: 6px;
+      box-shadow:
+        0 0 0 999px rgba(0, 0, 0, 0.35),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    .stats {
+      display: grid;
+      gap: 4px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    }
+    .stat {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .label {
+      font-size: 12px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .value {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .muted {
+      color: #ef4444;
+    }
+    #canvas {
+      display: none;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .field {
+      display: grid;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
+    }
+    select {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-size: 14px;
+      min-width: 140px;
+    }
+    .mode-toggle {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .pill {
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      cursor: pointer;
+      background: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill input {
+      accent-color: #0ea5e9;
+    }
+    .section {
+      display: grid;
+      gap: 12px;
+    }
+    .section[hidden] {
+      display: none;
+    }
+    .image-preview {
+      background: #0f172a;
+      overflow: auto;
+      max-height: 600px;
+    }
+    .image-wrapper {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+    }
+    .image-wrapper canvas {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #0f172a;
+    }
+    .region-box {
+      position: absolute;
+      border: 2px solid rgba(14, 165, 233, 0.9);
+      background: rgba(14, 165, 233, 0.2);
+      pointer-events: none;
+      border-radius: 6px;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .scan-line {
+      position: absolute;
+      width: 2px;
+      background: #f97316;
+      box-shadow: 0 0 12px rgba(249, 115, 22, 0.7);
+      pointer-events: none;
+    }
+    .handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 2px solid #fff;
+      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.5);
+      cursor: grab;
+      transform: translate(-50%, -50%);
+    }
+    .handle:active {
+      cursor: grabbing;
+    }
+    .hint {
+      font-size: 12px;
+      color: #64748b;
+    }
+    .controls-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input[type="range"] {
+      width: 220px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div>
+      <h1>輝度から音へ ― カメラ/画像スキャン</h1>
+      <p>カメラ映像の中央 64×64 ピクセルを音に変換するモードと、アップロード画像の横長領域を左から右にスキャンするモードを切り替えられます。ペンタトニックのキー/スケールは共通です。</p>
+      <p>カメラモードは輝度 37 以下をミュート。画像スキャンモードは領域内輝度が 219 以上のときのみミュートします (37 以下でもミュートしません)。</p>
+    </div>
+
+    <div class="mode-toggle">
+      <label class="pill">
+        <input type="radio" name="mode" value="camera" checked>
+        カメラモード
+      </label>
+      <label class="pill">
+        <input type="radio" name="mode" value="image">
+        画像スキャンモード
+      </label>
+    </div>
+
+    <div class="controls">
+      <button id="startAudio">発音を有効化</button>
+      <button id="midi">MIDI出力を有効化</button>
+      <label class="field">
+        <span>キー</span>
+        <select id="key">
+          <option value="C">C</option>
+          <option value="C#">C# / Db</option>
+          <option value="D">D</option>
+          <option value="D#">D# / Eb</option>
+          <option value="E">E</option>
+          <option value="F">F</option>
+          <option value="F#">F# / Gb</option>
+          <option value="G">G</option>
+          <option value="G#">G# / Ab</option>
+          <option value="A">A</option>
+          <option value="A#">A# / Bb</option>
+          <option value="B">B</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>スケール</span>
+        <select id="scale">
+          <option value="major">ペンタトニック・メジャー</option>
+          <option value="minor">ペンタトニック・マイナー</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>MIDI出力デバイス</span>
+        <select id="midiOutput" disabled>
+          <option value="">未選択</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="cameraSection" class="section">
+      <div class="controls">
+        <button id="startCamera">カメラを開始</button>
+      </div>
+      <div class="preview">
+        <video id="video" playsinline></video>
+        <div class="overlay"></div>
+      </div>
+    </div>
+
+    <div id="imageSection" class="section" hidden>
+      <div class="controls-row">
+        <label class="field">
+          <span>画像をアップロード</span>
+          <input type="file" id="imageFile" accept="image/*">
+        </label>
+        <button id="startScan" disabled>スキャン開始</button>
+        <label class="field">
+          <span>スキャン速度 (ms/列)</span>
+          <input type="range" id="scanSpeed" min="20" max="500" value="120" step="10">
+          <span class="hint" id="scanSpeedValue">120 ms/列</span>
+        </label>
+      </div>
+      <p class="hint">画像の横長領域は左上と右下のハンドルをドラッグして調整します。領域内を左から右へループし、輝度 219 以上でミュートします。</p>
+      <div class="preview image-preview">
+        <div class="image-wrapper">
+          <canvas id="imageCanvas" width="1" height="1"></canvas>
+          <div id="regionBox" class="region-box" hidden></div>
+          <div id="scanLine" class="scan-line" hidden></div>
+          <div id="handleTL" class="handle" hidden></div>
+          <div id="handleBR" class="handle" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="label">平均輝度 (中央/領域)</div>
+        <div class="value" id="brightness">--</div>
+      </div>
+      <div class="stat">
+        <div class="label">ノート / 周波数</div>
+        <div class="value" id="note">--</div>
+      </div>
+    </div>
+    <canvas id="canvas" width="64" height="64"></canvas>
+  </main>
+
+  <script>
+    const startCameraButton = document.getElementById("startCamera");
+    const startAudioButton = document.getElementById("startAudio");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const brightnessEl = document.getElementById("brightness");
+    const noteEl = document.getElementById("note");
+    const keySelect = document.getElementById("key");
+    const scaleSelect = document.getElementById("scale");
+    const midiButton = document.getElementById("midi");
+    const midiOutputSelect = document.getElementById("midiOutput");
+    const modeRadios = document.querySelectorAll('input[name="mode"]');
+    const cameraSection = document.getElementById("cameraSection");
+    const imageSection = document.getElementById("imageSection");
+    const imageFileInput = document.getElementById("imageFile");
+    const imageCanvas = document.getElementById("imageCanvas");
+    const imageCtx = imageCanvas.getContext("2d");
+    const regionBox = document.getElementById("regionBox");
+    const scanLine = document.getElementById("scanLine");
+    const handleTL = document.getElementById("handleTL");
+    const handleBR = document.getElementById("handleBR");
+    const startScanButton = document.getElementById("startScan");
+    const scanSpeedInput = document.getElementById("scanSpeed");
+    const scanSpeedValue = document.getElementById("scanSpeedValue");
+
+    const AREA_SIZE = 64;
+    const BASE_BRIGHTNESS = 127;
+    const CAMERA_MUTE_THRESHOLD = 37;
+    const IMAGE_MUTE_THRESHOLD = 219;
+    const MODE_CAMERA = "camera";
+    const MODE_IMAGE = "image";
+
+    let audioCtx;
+    let gainNode;
+    let oscillator;
+    let streaming = false;
+    let lastBrightness = null;
+    let audioReady = false;
+    let midiAccess = null;
+    let midiOutput = null;
+    let lastMidiNote = null;
+    let activeMode = MODE_CAMERA;
+
+    let imageBitmap = null;
+    let imageRegion = null;
+    let activeHandle = null;
+    let scanPos = 0;
+    let scanTimer = null;
+    let scanIntervalMs = Number(scanSpeedInput.value) || 120;
+
+    const KEY_TO_SEMITONE = {
+      "C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5,
+      "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11,
+    };
+
+    const PENTATONIC = {
+      major: [0, 2, 4, 7, 9],
+      minor: [0, 3, 5, 7, 10],
+    };
+
+    function midiToNoteName(midi) {
+      const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+      const name = names[midi % 12];
+      const octave = Math.floor(midi / 12 - 1);
+      return `${name}${octave}`;
+    }
+
+    // Return semitone offset from tonic for a given step in the chosen pentatonic scale (supports negative steps).
+    function scaleStepToSemitone(step, pattern) {
+      const len = pattern.length;
+      if (step >= 0) {
+        const idx = step % len;
+        const oct = Math.floor(step / len);
+        return pattern[idx] + 12 * oct;
+      }
+      const abs = Math.abs(step);
+      const idxFromTop = abs % len;
+      const octDown = Math.floor(abs / len);
+      const idx = (len - idxFromTop) % len;
+      const extraOct = idxFromTop === 0 ? 0 : 1;
+      return pattern[idx] - 12 * (octDown + extraOct);
+    }
+
+    function brightnessToNote(brightness) {
+      const step = Math.round((brightness - BASE_BRIGHTNESS) / 3);
+      const pattern = PENTATONIC[scaleSelect.value] || PENTATONIC.major;
+      const tonicMidi = 60 + KEY_TO_SEMITONE[keySelect.value]; // tonic at octave 4
+      const semitoneOffset = scaleStepToSemitone(step, pattern);
+      const midi = tonicMidi + semitoneOffset;
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
+      return { step, midi, freq, name: midiToNoteName(midi) };
+    }
+
+    function isMutedValue(value, mode = activeMode) {
+      return mode === MODE_IMAGE ? value >= IMAGE_MUTE_THRESHOLD : value <= CAMERA_MUTE_THRESHOLD;
+    }
+
+    function applyScaleChange() {
+      if (lastBrightness === null || isMutedValue(lastBrightness, activeMode)) return;
+      const note = brightnessToNote(lastBrightness);
+      if (audioReady) {
+        oscillator.frequency.setTargetAtTime(note.freq, audioCtx.currentTime, 0.02);
+      }
+      noteEl.textContent = `${note.name} (${note.freq.toFixed(1)} Hz)`;
+      noteEl.classList.remove("muted");
+      setMidiNote(note.midi);
+    }
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0;
+        oscillator = audioCtx.createOscillator();
+        oscillator.type = "sine";
+        oscillator.frequency.value = 261.63; // C4
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function populateMidiOutputs() {
+      if (!midiAccess) return;
+      midiOutputSelect.innerHTML = "";
+      const outputs = [];
+      midiAccess.outputs.forEach((out) => outputs.push(out));
+      if (outputs.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "出力なし";
+        midiOutputSelect.appendChild(opt);
+        midiOutputSelect.disabled = true;
+        midiOutput = null;
+        lastMidiNote = null;
+        return;
+      }
+      outputs.forEach((out) => {
+        const opt = document.createElement("option");
+        opt.value = out.id;
+        opt.textContent = out.name || `Output ${out.id}`;
+        midiOutputSelect.appendChild(opt);
+      });
+      midiOutputSelect.disabled = false;
+      if (midiOutput) {
+        midiOutputSelect.value = midiOutput.id;
+      } else {
+        midiOutputSelect.value = outputs[0].id;
+        midiOutput = outputs[0];
+      }
+      lastMidiNote = null;
+    }
+
+    async function enableMIDI() {
+      if (!navigator.requestMIDIAccess) {
+        alert("このブラウザは Web MIDI API をサポートしていません。");
+        return;
+      }
+      try {
+        midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        midiAccess.onstatechange = populateMidiOutputs;
+        populateMidiOutputs();
+        midiButton.textContent = "MIDI有効";
+        midiButton.disabled = true;
+      } catch (err) {
+        alert("MIDIアクセスに失敗しました: " + err.message);
+        console.error(err);
+      }
+    }
+
+    function setMidiNote(midi) {
+      if (!midiOutput) return;
+      const midiVal = Number.isFinite(midi) ? Math.round(midi) : null;
+      const safeMidi = midiVal !== null && midiVal >= 0 && midiVal <= 127 ? midiVal : null;
+      if (safeMidi === null) {
+        if (lastMidiNote !== null) {
+          midiOutput.send([0x80, lastMidiNote, 0x00]);
+          lastMidiNote = null;
+        }
+        return;
+      }
+      if (safeMidi === lastMidiNote) return;
+      if (lastMidiNote !== null) {
+        midiOutput.send([0x80, lastMidiNote, 0x00]);
+      }
+      midiOutput.send([0x90, safeMidi, 0x50]);
+      lastMidiNote = safeMidi;
+    }
+
+    function handleMute() {
+      noteEl.textContent = "Mute";
+      noteEl.classList.add("muted");
+      if (audioReady) {
+        gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+      }
+      setMidiNote(null);
+    }
+
+    function handleNoteOutput(note) {
+      noteEl.textContent = `${note.name} (${note.freq.toFixed(1)} Hz)`;
+      noteEl.classList.remove("muted");
+      if (audioReady) {
+        oscillator.frequency.setTargetAtTime(note.freq, audioCtx.currentTime, 0.02);
+        gainNode.gain.setTargetAtTime(0.25, audioCtx.currentTime, 0.05);
+      }
+      setMidiNote(note.midi);
+    }
+
+    function processBrightness(avg, mode) {
+      lastBrightness = avg;
+      brightnessEl.textContent = avg.toFixed(1);
+      if (isMutedValue(avg, mode)) {
+        handleMute();
+      } else {
+        const note = brightnessToNote(avg);
+        handleNoteOutput(note);
+      }
+    }
+
+    function updateFromFrame() {
+      if (!streaming) return;
+      if (activeMode !== MODE_CAMERA) {
+        requestAnimationFrame(updateFromFrame);
+        return;
+      }
+      if (!video.videoWidth || !video.videoHeight) {
+        requestAnimationFrame(updateFromFrame);
+        return;
+      }
+
+      const sx = (video.videoWidth - AREA_SIZE) / 2;
+      const sy = (video.videoHeight - AREA_SIZE) / 2;
+
+      ctx.drawImage(video, sx, sy, AREA_SIZE, AREA_SIZE, 0, 0, AREA_SIZE, AREA_SIZE);
+      const pixels = ctx.getImageData(0, 0, AREA_SIZE, AREA_SIZE).data;
+
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const r = pixels[i];
+        const g = pixels[i + 1];
+        const b = pixels[i + 2];
+        // Perceived luminance
+        const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        sum += y;
+      }
+      const avg = sum / (AREA_SIZE * AREA_SIZE);
+      processBrightness(avg, MODE_CAMERA);
+
+      requestAnimationFrame(updateFromFrame);
+    }
+
+    function startAudio() {
+      if (audioReady) {
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        return;
+      }
+      ensureAudio();
+      audioReady = true;
+      startAudioButton.textContent = "オーディオ稼働中";
+      startAudioButton.disabled = true;
+    }
+
+    async function startCamera() {
+      if (streaming) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        streaming = true;
+        updateFromFrame();
+        startCameraButton.textContent = "カメラ稼働中";
+        startCameraButton.disabled = true;
+      } catch (err) {
+        alert("カメラの起動に失敗しました: " + err.message);
+        console.error(err);
+      }
+    }
+
+    function switchMode(mode) {
+      activeMode = mode;
+      cameraSection.hidden = mode !== MODE_CAMERA;
+      imageSection.hidden = mode !== MODE_IMAGE;
+      if (mode === MODE_CAMERA) {
+        stopImageScan();
+        noteEl.textContent = "--";
+        brightnessEl.textContent = "--";
+        requestAnimationFrame(updateFromFrame);
+      } else {
+        if (audioReady) {
+          gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+        }
+        setMidiNote(null);
+        noteEl.textContent = "--";
+        brightnessEl.textContent = "--";
+      }
+    }
+
+    function toCanvasCoords(evt) {
+      const rect = imageCanvas.getBoundingClientRect();
+      const scaleX = imageCanvas.width / rect.width;
+      const scaleY = imageCanvas.height / rect.height;
+      return {
+        x: (evt.clientX - rect.left) * scaleX,
+        y: (evt.clientY - rect.top) * scaleY,
+      };
+    }
+
+    function clampRegion(region) {
+      if (!imageBitmap) return null;
+      const clamped = { ...region };
+      clamped.x = Math.max(0, Math.min(clamped.x, imageCanvas.width - 1));
+      clamped.y = Math.max(0, Math.min(clamped.y, imageCanvas.height - 1));
+      clamped.width = Math.max(4, Math.min(region.width, imageCanvas.width - clamped.x));
+      clamped.height = Math.max(4, Math.min(region.height, imageCanvas.height - clamped.y));
+      // Keep it horizontal by enforcing width >= 1.5 * height.
+      const minWidth = Math.max(16, clamped.height * 1.5);
+      if (clamped.width < minWidth) {
+        const extra = minWidth - clamped.width;
+        clamped.width = minWidth;
+        clamped.x = Math.max(0, Math.min(clamped.x - extra / 2, imageCanvas.width - clamped.width));
+      }
+      return clamped;
+    }
+
+    function updateRegionBox() {
+      if (!imageRegion) {
+        regionBox.hidden = true;
+        return;
+      }
+      const rect = imageCanvas.getBoundingClientRect();
+      const scaleX = rect.width / imageCanvas.width;
+      const scaleY = rect.height / imageCanvas.height;
+      regionBox.style.left = `${imageRegion.x * scaleX}px`;
+      regionBox.style.top = `${imageRegion.y * scaleY}px`;
+      regionBox.style.width = `${imageRegion.width * scaleX}px`;
+      regionBox.style.height = `${imageRegion.height * scaleY}px`;
+      regionBox.hidden = false;
+      updateScanLine(scanPos);
+      updateHandles();
+    }
+
+    function updateScanLine(pos) {
+      if (!imageRegion || activeMode !== MODE_IMAGE) {
+        scanLine.hidden = true;
+        return;
+      }
+      const rect = imageCanvas.getBoundingClientRect();
+      const scaleX = rect.width / imageCanvas.width;
+      const scaleY = rect.height / imageCanvas.height;
+      const xPx = (imageRegion.x + pos) * scaleX;
+      scanLine.style.left = `${xPx}px`;
+      scanLine.style.top = `${imageRegion.y * scaleY}px`;
+      scanLine.style.height = `${imageRegion.height * scaleY}px`;
+      scanLine.hidden = false;
+    }
+
+    function updateHandles() {
+      if (!imageRegion) {
+        handleTL.hidden = true;
+        handleBR.hidden = true;
+        return;
+      }
+      const rect = imageCanvas.getBoundingClientRect();
+      const scaleX = rect.width / imageCanvas.width;
+      const scaleY = rect.height / imageCanvas.height;
+      handleTL.style.left = `${imageRegion.x * scaleX}px`;
+      handleTL.style.top = `${imageRegion.y * scaleY}px`;
+      handleBR.style.left = `${(imageRegion.x + imageRegion.width) * scaleX}px`;
+      handleBR.style.top = `${(imageRegion.y + imageRegion.height) * scaleY}px`;
+      handleTL.hidden = false;
+      handleBR.hidden = false;
+    }
+
+    function beginHandleDrag(which, evt) {
+      if (!imageRegion) return;
+      activeHandle = which;
+      evt.preventDefault();
+      document.addEventListener("pointermove", handleDragMove);
+      document.addEventListener("pointerup", endHandleDrag);
+      document.addEventListener("pointercancel", endHandleDrag);
+      handleDragMove(evt);
+    }
+
+    function handleDragMove(evt) {
+      if (!activeHandle || !imageRegion) return;
+      const pos = toCanvasCoords(evt);
+      const minSize = 4;
+      const newRegion = { ...imageRegion };
+      if (activeHandle === "tl") {
+        const maxX = imageRegion.x + imageRegion.width - minSize;
+        const maxY = imageRegion.y + imageRegion.height - minSize;
+        newRegion.x = Math.min(Math.max(0, pos.x), maxX);
+        newRegion.y = Math.min(Math.max(0, pos.y), maxY);
+        newRegion.width = imageRegion.x + imageRegion.width - newRegion.x;
+        newRegion.height = imageRegion.y + imageRegion.height - newRegion.y;
+      } else if (activeHandle === "br") {
+        const minX = imageRegion.x + minSize;
+        const minY = imageRegion.y + minSize;
+        const x = Math.max(minX, Math.min(pos.x, imageCanvas.width));
+        const y = Math.max(minY, Math.min(pos.y, imageCanvas.height));
+        newRegion.width = x - imageRegion.x;
+        newRegion.height = y - imageRegion.y;
+      }
+      setRegion(newRegion);
+    }
+
+    function endHandleDrag() {
+      activeHandle = null;
+      document.removeEventListener("pointermove", handleDragMove);
+      document.removeEventListener("pointerup", endHandleDrag);
+      document.removeEventListener("pointercancel", endHandleDrag);
+    }
+
+    function setRegion(region) {
+      const clamped = clampRegion(region);
+      if (!clamped) return;
+      imageRegion = clamped;
+      scanPos = 0;
+      updateRegionBox();
+      updateScanLine(scanPos);
+      updateHandles();
+    }
+
+    function handleImageFile(file) {
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        imageCanvas.width = img.naturalWidth;
+        imageCanvas.height = img.naturalHeight;
+        imageCtx.clearRect(0, 0, imageCanvas.width, imageCanvas.height);
+        imageCtx.drawImage(img, 0, 0);
+        imageBitmap = img;
+        URL.revokeObjectURL(url);
+        const defaultRegion = {
+          x: img.naturalWidth * 0.1,
+          y: img.naturalHeight * 0.4,
+          width: img.naturalWidth * 0.8,
+          height: Math.max(20, img.naturalHeight * 0.15),
+        };
+        setRegion(defaultRegion);
+        startScanButton.disabled = false;
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert("画像の読み込みに失敗しました。別のファイルをお試しください。");
+      };
+      img.src = url;
+    }
+
+    function stopImageScan(resetButton = true) {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      if (resetButton) {
+        startScanButton.textContent = "スキャン開始";
+      }
+      setMidiNote(null);
+      if (audioReady) {
+        gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+      }
+      scanLine.hidden = true;
+      handleTL.hidden = handleBR.hidden = true;
+    }
+
+    function runScanStep() {
+      if (activeMode !== MODE_IMAGE) return;
+      if (!imageRegion || !imageBitmap) return;
+      const x = Math.min(imageCanvas.width - 1, Math.round(imageRegion.x + scanPos));
+      const y = Math.round(imageRegion.y);
+      const height = Math.max(1, Math.round(imageRegion.height));
+      const imageData = imageCtx.getImageData(x, y, 1, height).data;
+      let sum = 0;
+      for (let i = 0; i < imageData.length; i += 4) {
+        const r = imageData[i];
+        const g = imageData[i + 1];
+        const b = imageData[i + 2];
+        const yVal = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        sum += yVal;
+      }
+      const avg = sum / height;
+      processBrightness(avg, MODE_IMAGE);
+      const regionWidth = Math.max(1, Math.round(imageRegion.width));
+      updateScanLine(scanPos);
+      scanPos = (scanPos + 1) % regionWidth;
+    }
+
+    function startImageScan() {
+      if (!imageRegion || !imageBitmap) {
+        alert("画像を選択し、領域を設定してください。");
+        return;
+      }
+
+      switchMode(MODE_IMAGE);
+      startScanButton.textContent = "スキャン停止";
+      if (scanTimer) {
+        clearInterval(scanTimer);
+      }
+      scanTimer = setInterval(runScanStep, scanIntervalMs);
+      updateScanLine(scanPos);
+      updateHandles();
+    }
+
+    function toggleScan() {
+      if (scanTimer) {
+        stopImageScan();
+      } else {
+        startImageScan();
+      }
+    }
+
+    startCameraButton.addEventListener("click", startCamera);
+    startAudioButton.addEventListener("click", startAudio);
+    keySelect.addEventListener("change", applyScaleChange);
+    scaleSelect.addEventListener("change", applyScaleChange);
+    midiButton.addEventListener("click", enableMIDI);
+    midiOutputSelect.addEventListener("change", () => {
+      if (!midiAccess) return;
+      const id = midiOutputSelect.value;
+      midiOutput = id ? midiAccess.outputs.get(id) : null;
+      setMidiNote(null);
+    });
+
+    modeRadios.forEach((radio) => {
+      radio.addEventListener("change", (e) => {
+        if (e.target.checked) {
+          switchMode(e.target.value);
+        }
+      });
+    });
+
+    imageFileInput.addEventListener("change", (e) => {
+      handleImageFile(e.target.files[0]);
+    });
+
+    scanSpeedInput.addEventListener("input", () => {
+      scanIntervalMs = Number(scanSpeedInput.value);
+      scanSpeedValue.textContent = `${scanIntervalMs} ms/列`;
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = setInterval(runScanStep, scanIntervalMs);
+      }
+    });
+
+    startScanButton.addEventListener("click", toggleScan);
+    handleTL.addEventListener("pointerdown", (e) => beginHandleDrag("tl", e));
+    handleBR.addEventListener("pointerdown", (e) => beginHandleDrag("br", e));
+  </script>
+</body>
+</html>
